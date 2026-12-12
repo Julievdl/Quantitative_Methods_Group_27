@@ -1,7 +1,3 @@
-# -*- coding: utf-8 -*-
-#Created on Sun Nov 29 18:46:52 2026 """
-#@author: Freek
-
 #Vehicle Routing Proble
 import math
 import random
@@ -22,292 +18,336 @@ geo =np.loadtxt('geo_data.txt')
 data_range=pd.read_csv('range_data.txt', sep=r'\s+', names=['Month', 'Values'])
 print(geo)
 print(data_range)
-#---Parameters-----
+print(np.shape(data_range))
+print(range(len(data_range['Month'])))
+
+
+#---Data-----
 geo = np.loadtxt('geo_data.txt')
 loc_id =geo[:,0]        # id of all the locations
 loc_id =list(loc_id)
 xcoord=geo[:,1]        #x-coordinates of location       
 ycoord=geo[:,2]        #y-coordinates of the location
-#demand=geo[:,3]        #demand per location
 readytime=geo[:,3]     #Delivery open time per location
 duetime=geo[:,4]       #Delivery due time per location
 servicetime=geo[:,5]   #Service time per location
 
 assert(readytime<=duetime).all(),"ready time is later than due time; check the columns"
-
-
-
-print("inputs")
-print("xcoord", xcoord)
-print()
-
-
-M = 10**6               #Large number for big M
-n_vehicles_A=3         #Number of Vehicles
-capacity_A=100          #Capacity of vehicle_A
-cost_A=100              #Cost of vehicle A
-n_vehicles_B= 0        #Number of vehicles
-capacity_B=100          #Capacity of a vehicle
-cost_B=100                  #Cost of Vehicle_B
+n_vehicles= 3       #Number of Vehicles
 TIME_LIMIT = 300       # seconds per solve
 PLOT_MONTH = 'January'
 CASES = ['With time windows', 'Without time windows']
-
-
 
 def windows(case):
     if case == CASES[0]:
         return geo[:, 3], geo[:, 4]
     return np.zeros(len(geo)), np.full(len(geo), 10000.0)
 
-
-
-
-
 n_locations = len(geo)        # number of rows = number of locations
-n_vehicles= n_vehicles_A  # + n_vehicles_B
-
-demand=np.zeros(n_locations)
-vehicle_costs=np.zeros(n_vehicles)
-#vehicle_costs= np.zeros(n_locations,n_vehicles)
-#vehicle_costs = np.zeros((len(n_locations), len(n_vehicles)))
-capacity = np.zeros(n_vehicles)
 
 print("n_locations:", type(n_locations), getattr(n_locations, "shape", None), n_locations)
 print("n_vehicles:", type(n_vehicles), getattr(n_vehicles, "shape", None), n_vehicles)
-
-for A in range(n_vehicles_A):
-    vehicle_costs[A]= cost_A
-    capacity[A]= capacity_A
-    
-for B in range(n_vehicles_A, n_vehicles):
-       vehicle_costs[B]=cost_B
-       capacity[B] =capacity_B
-print(vehicle_costs)
-print(capacity)
 
 
 #----Define Sets---
 
 N = range(len(geo))              # all locations, including the depot
 N_star = [i for i in N if i != 0]     # customers
-S=[]    #Set of Delivery locations
-D=[]    #Set of Depots
-V=[]   #Set of available Vehicles
-T=[]   #Set of Months
-ranges = pd.read_csv('range_data.txt', sep=r'\s+', names=['Month', 'Range'])
-x_c, y_c, s = geo[:, 1], geo[:, 2], geo[:, 5]
-N = range(len(geo))
-N_star = [i for i in N if i != 0]
-A = [(i, j) for i in N for j in N if i != j]
-c = {(i, j): math.hypot(x_c[i] - x_c[j], y_c[i] - y_c[j]) for i, j in A}
-
-
-
-
-
-
-
-#---Create Sets
-model.update()
-
-
-N= range(len(loc_id))
-for i in N:
-    if demand[i]>0:
-        S.append(i)
-D=[0] # the depot
-        
-V = range(n_vehicles)
-
-ranges = data_range.rename(columns={'Values': 'Range'})  
-print(N)
-#Create distance matrix from coordinates.
-lat,lon= np.radians(geo[:,0]),np.radians(geo[:,1])
-d=np.zeros((len(N),len(N)))
-for i in N:
-    for j in N:
-          a = np.sin((lat[j] - lat[i]) / 2)**2 + np.cos(lat[i]) * np.cos(lat[j]) * np.sin((lon[j] - lon[i]) / 2)**2
-          d[i,j] = 2 * 6371 * np.arcsin(np.sqrt(a))
-            
-
-print('c')
-#---Variables---
-
-c = {(i,j): d[i,j] for i in N for j in N if i != j}
-print('c')
-#Binary variable indicating if truck travels between location i and j
-#If vehicle v travels from node i to node j, 0= otherwise
-arcs =[(i,j,v) for i in N for j in N for v in V if i!=j]
-x = model.addVars(arcs, vtype=GRB.BINARY,name="x")
-# x= {}
-#  for i in N:
-#    # for j in N:
-#      #   for v in V:
-#       #      x[i,j,v] = model.addVar(lb= 0, vtype=GRB.BINARY)
-
-# Binary route in route for vehicle v
-#if  vehicle v visits node i, 0=otherwise
-z={}
-for i in N:
-    for v in V:
-        z[i,v]= model.addVar(lb=0, vtype=GRB.BINARY)
- 
-#Vehicle is used
-y ={}
-for v in V:
-      y[v] = model.addVar(lb=0, vtype= GRB.BINARY)      
-
-
-# Arrival time of truck v at location i.
-T={}
-for v in V:
-    for i in N:
-        T[v,i]= model.addVar(lb=readytime[i], ub= duetime[i], vtype =GRB.CONTINUOUS)
-
-
-def solve(case, R):
-    e, l = windows(case)
-
+V= range(n_vehicles)  #Set of available Vehicles
+T= range(len(data_range['Month']))   #Set of Months
 
 model.update()
+
+
+#---parameters---
+
 #names used in the time-window constraints
-t={(i,v):T[v,i] for i in N for v in V}
 e,l,s = readytime, duetime, servicetime
 
+#Euclidean distance determination
+A = [(i, j) for i in N for j in N]
+x_c, y_c, s = geo[:, 1], geo[:, 2], geo[:, 5]
+c = {(i, j): math.hypot(x_c[i] - x_c[j], y_c[i] - y_c[j]) for i, j in A}
 
-print('vehicle_cost')
-#Objective function
+#Range per month and mean range
+Rt = data_range['Values']
+R = np.mean(Rt)
 
-model.setParam('NumObj', 2)
-model.setObjectiveN(quicksum(c[i,j]*x[i,j,v] for i in N for j in N if i!=j for v in V),0,1)
-model.setObjectiveN(quicksum(vehicle_costs[v]*y[v] for v in V),1,1)
-model.ModelSense = GRB.MINIMIZE
-model.update()
+M = 10**6  #Large number for Big-M
 
-#Section0 Constraints
-#Each pickup location is visited exactly once
-#This constraint ensures that every pickup location is visited by exactly one vehicle.
-con1={}
-for i in N_star:
-    con1[i]=model.addConstr(quicksum(z[i,v] for v in V)==1,name=f"visit_once_{i}")
+
+
+def run_model(e, l):    
+    #---Decision Variables---
+
+    #Binary variable indicating if truck travels between location i and j
+    #If vehicle v travels from node i to node j, 0= otherwise
+    arcs =[(i,j,v) for i in N for j in N for v in V]
+    x = model.addVars(arcs, vtype=GRB.BINARY,name="x")
+
+    # Binary route in route for vehicle v
+    #if  vehicle v visits node i, 0=otherwise
+    z={}
+    for i in N:
+        for v in V:
+            z[i,v]= model.addVar(lb=0, vtype=GRB.BINARY)
     
-  
-#con2 Linking visits and outgoing arcs
-#con2 If vehicle v visits node i, it must leave that node exactly once.  
-con2 = {}
-for i in N_star:
+    #Vehicle is used
+    y ={}
     for v in V:
-        con2[i, v] = model.addConstr(
-            quicksum(x[i, j, v] for j in N if j != i) == z[i, v],name=f"out_arc_{i}_{v}")
+        y[v] = model.addVar(lb=0, vtype= GRB.BINARY)      
 
-##con3 Linking visits and incoming arcs
-##con3 If vehicle v visits node i, it must enter that node exactly once.
-con11={}
-for i in N_star:
+    # Arrival time of truck v at location i.
+    t={}
+    for i in N:
+        for v in V:
+            t[i,v]= model.addVar(lb=e[i], ub= l[i], vtype =GRB.CONTINUOUS)
+
+    model.update()
+
+    #---Objective function---
+
+    model.setObjectiveN(quicksum(c[i,j]*x[i,j,v] for i in N for j in N if i!=j for v in V),0,1)
+    model.ModelSense = GRB.MINIMIZE
+    model.update()
+
+    #---Constraints---
+
+    #Each pickup location is visited exactly once
+    #This constraint ensures that every pickup location is visited by exactly one vehicle.
+    con1={}
+    for i in N_star:
+        con1[i]=model.addConstr(quicksum(z[i,v] for v in V)==1,name=f"visit_once_{i}")
+        
+    
+    #con2 Linking visits and outgoing arcs
+    #con2 If vehicle v visits node i, it must leave that node exactly once.  
+    con2 = {}
+    for i in N_star:
+        for v in V:
+            con2[i, v] = model.addConstr(
+                quicksum(x[i, j, v] for j in N if j != i) == z[i, v],name=f"out_arc_{i}_{v}")
+
+    ##con3 Linking visits and incoming arcs
+    ##con3 If vehicle v visits node i, it must enter that node exactly once.
+    con11={}
+    for i in N_star:
+        for v in V:
+            con11[i, v] = model.addConstr(quicksum(x[j, i, v] for j in N if j != i) == z[i, v],name=f"in_arc_{i}_{v}")
+
+    print('customers:', N_star)
+    print('visit constraints:', len(con1))
+    # con4 Vehicles leave the depot
+    # con4 Every used vehicle must leave the depot exactly once. Unused vehicles do not leave the depot.
+    con4 = {}
     for v in V:
-        con11[i, v] = model.addConstr(quicksum(x[j, i, v] for j in N if j != i) == z[i, v],name=f"in_arc_{i}_{v}")
-
-print('customers:', N_star)
-print('visit constraints:', len(con1))
-# con4 Vehicles leave the depot
-# con4 Every used vehicle must leave the depot exactly once. Unused vehicles do not leave the depot.
-con4 = {}
-for v in V:
-    con4[v] = model.addConstr(quicksum(x[0, j, v] for j in N_star) == y[v],name=f"leave_depot_{v}")
+        con4[v] = model.addConstr(quicksum(x[0, j, v] for j in N_star) == y[v],name=f"leave_depot_{v}")
 
 
-# Vehicles leave the depot
-# Every used vehicle must leave the depot exactly once. Unused vehicles do not leave the depot.
-con5= {}
-for v in V:
-    con5[v] = model.addConstr(quicksum(x[i, 0, v] for i in N_star) == y[v],name=f"return_depot_{v}")
-
-import math
-
-c = {}
-for i in N:
-    for j in N:
-        if i != j:
-            c[i, j] = math.hypot(xcoord[i] - xcoord[j], ycoord[i] - ycoord[j])
-
-#Deterministic vehicle range
-#The total distance travelled by each vehicle, including the journey from and back to the depot, cannot exceed the deterministic vehicle range.
-R= data_range['Values'].iloc[0]
-con6 = {}
-for v in V:
-    con6[v] = model.addConstr(quicksum(c[i, j] * x[i, j, v] for i in N for j in N if j != i) <= R,name=f"veh_range_{v}")
-
-
-#Earliest service start time
-#If vehicle v visits node i, its service cannot start before the earliest permitted time. If the vehicle does not
-#visit the node, the constraint is relaxed.
-con7={}
-for i in N:
+    # Vehicles return to the depot
+    # Every used vehicle must return to the depot exactly once. Unused vehicles do not return to the depot.
+    con5= {}
     for v in V:
-        con7[i,v]=model.addConstr(t[i,v]>= e[i]-M*(1-z[i,v]))
+        con5[v] = model.addConstr(quicksum(x[i, 0, v] for i in N_star) == y[v],name=f"return_depot_{v}")
 
 
-#Latest service start time
-# If vehicle v visits node i, its service must start before the latest permitted time. If the vehicle does not
-# visit the node, the costraint is relaxed.
-con8={}
-for i in N_star:
+    #Deterministic vehicle range
+    #The total distance travelled by each vehicle, including the journey from and back to the depot, cannot exceed the deterministic vehicle range.
+    con6 = {}
     for v in V:
-        con8[i,v]=model.addConstr(t[i,v]<=l[i]+ M*(1-z[i,v]))
+        con6[v] = model.addConstr(quicksum(c[i, j] * x[i, j, v] for i in N for j in N if j != i) <= R,name=f"veh_range_{v}")
 
-#Time propagation between consecutive nodes
-# If vehicle v travels directly from node i to node j, its service at node j cannot start before it has completed
-# the service at node i and travelled to node j. The constraint is relaxed if the vehicle does not travel along
-# that arc.
-con9={}
-for i in N:
-    for j in N_star:
-        if i !=j:
-            for v in V:
-                con9[i,j,v]=model.addConstr(t[j,v]>=t[i,v]+s[i] +c[i,j]- M*(1-x[i,j,v]))
+
+    #Earliest service start time
+    #If vehicle v visits node i, its service cannot start before the earliest permitted time. If the vehicle does not
+    #visit the node, the constraint is relaxed.
+    con7={}
+    for i in N:
+        for v in V:
+            con7[i,v]=model.addConstr(t[i,v]>= e[i]-M*(1-z[i,v]))
+
+
+    #Latest service start time
+    # If vehicle v visits node i, its service must start before the latest permitted time. If the vehicle does not
+    # visit the node, the costraint is relaxed.
+    con8={}
+    for i in N_star:
+        for v in V:
+            con8[i,v]=model.addConstr(t[i,v]<=l[i]+ M*(1-z[i,v]))
+
+    #Time propagation between consecutive nodes
+    # If vehicle v travels directly from node i to node j, its service at node j cannot start before it has completed
+    # the service at node i and travelled to node j. The constraint is relaxed if the vehicle does not travel along
+    # that arc.
+    con9={}
+    for i in N:
+        for j in N_star:
+            if i !=j:
+                for v in V:
+                    con9[i,j,v]=model.addConstr(t[j,v]>=t[i,v]+s[i] +c[i,j]- M*(1-x[i,j,v]))
+                    
+    # Departure from the depot
+    # Every vehicle departs from the depot at or after its opening time.
+    con10={}
+    for v in V:
+        con10[v]=model.addConstr(t[0,v] >= e[0])
+        
+    # Return to the depot
+    # If vehicle v returns to the depot from node i, it must arrive before the depot closes. The constraint is
+    # relaxed if the vehicle does not travel along that arc.
+    con11={}
+    for i in N_star:
+        for v in V:
+            con11[i,v]=model.addConstr((t[i,v]+s[i]+c[i,0])<= l[0]+M*(1-x[i,0,v]))
+        
+    ##---Solve---
+
+    model.setParam('OutputFlag', True) #silencing gurobi output or not
+    model.Params.timeLimit =1800
+    model.setParam('MIPGap',0); #find the optimal solution
+    model.write("output.lp");   #print the model .lp format file
+
+    model.optimize()
+
+    #---Output---
+
+    if model.status== GRB.Status.OPTIMAL:#If optimal solution is found
+
+        print('')
+        print('---Solutions---')
+        print('')
+        print('Total distance:', sum(x[i,j,v].x*c[i,j] for i in N for j in N if i != j for v in V),2),'km'
+        #print('Total costs', sum(y[v].x*vehicle_costs[v]for v in V))
+        print('Check paths: x\n')
+
+        if model.SolCount > 0:
+            vals = model.getAttr('X', x)         
+            X = np.zeros((len(N), len(N), len(V)))
+            for (i, j, v), val in vals.items():
+                X[i, j, v] = round(val)
+        
+        for v in V:
+            print(f"Vehicle {v}:")
+            print(X[:, :, v].astype(int))
+
+        routes = []
+        for v in V:
+            rows = [[xcoord[0],ycoord[0],0,0,0,0,0]]
+            for i in N:
+                for j in N:
+                    if X[i,j,v] == 1:
+                        rows.append([xcoord[j], ycoord[j], t[j, v].X,i,j,e[j],l[j]])
+            rows.append([xcoord[0], ycoord[0], 10000,0,0,0,0])
+            routes.append(np.array(rows))
+        #print(routes)
+
+
+    #Ordered lists of distnce between points and remaining range
+    distances = []
+    R_rem = []
+
+    d_sum = 0
+    for v in V:
+        routes[v] = routes[v][routes[v][:,2].argsort()]
+        d = []
+
+        for i in range(np.size(routes[v],axis=0)):
+            d.append(c[routes[v][i,3],routes[v][i,4]])
+        d = np.array(d)
+        distances.append(d)
+        d_sum += np.sum(d)
+        R_rem.append([R - np.sum(d[0:i+1]) for i in range(len(d))])
+        
+        print(f"Distances for vehicle {v} are: {d}")
+        print(f"Remaining range for vehicle {v} are: {R_rem[v]}")
+        print(f"Route for vehicle {v}: {routes[v][:,4]}")
+        print(f"Time at node for vehicle {v}: {routes[v][:,2]}")
+        print(f"Opening time at node: {routes[v][:,5]}")
+        print(f"Closing time at node: {routes[v][:,6]}")
+        
+
+        print(f"Total distance check: {d_sum}")
+        #print(f"Total remaining range: {2 * R - d_sum}, sum of remaining ranges: {np.sum[R_rem[1][-1] + R_rem[2][-1]}")
+
+    if model.Status == GRB.INFEASIBLE:
+        print("Model is infeasible! Computing IIS...")
+        model.computeIIS()
+        model.write("infeasible_model.ilp")
+        
+        print("\n--- Conflicting Constraints ---")
+        for cr in model.getConstrs():
+            if cr.IISConstr:
+                print(f"Constraint: {cr.ConstrName}")
                 
-# Departure from the depot
-# Every vehicle departs from the depot at or after its opening time.
-con10={}
-for v in V:
-    con10[v]=model.addConstr(t[0,v] >= e[0])
+        print("\n--- Conflicting Variable Bounds ---")
+        for v in model.getVars():
+            if v.IISLB or v.IISUB:
+                print(f"Variable: {v.VarName} (LB={v.LB}, UB={v.UB})")
+            
+    print('Solve time (s):', round(model.Runtime, 2))
     
-# Return to the depot
-# If vehicle v returns to the depot from node i, it must arrive before the depot closes. The constraint is
-# relaxed if the vehicle does not travel along that arc.
-con11={}
-for i in N_star:
+    return routes
+
+e, l = windows(CASES[1])
+
+routes_win = run_model(readytime, duetime)
+routes_nowin = run_model(e, l)
+
+routes = [routes_nowin, routes_win]
+
+#---Plot vehicle routes---
+
+for r in range(len(routes)):
+    plt.scatter(xcoord[1:],ycoord[1:],color='red')
+    plt.scatter(xcoord[0],ycoord[0],color='black')
+
+    for v in V:    
+        plt.plot(routes[r][v][:,0], routes[r][v][:,1],linestyle="--")
+        
+    for k in N:
+        plt.annotate(str(k),(xcoord[k]+1,ycoord[k]))
+        
+    plt.xlabel("x coordinate [m]")
+    plt.ylabel("y coordinate [m]")
+    plt.tight_layout()
+    plt.savefig(f"Paths-{r}-Q1",dpi=600)
+    plt.show()
+
+#---Plot delivery times---
+
+plt.figure(figsize=(9, 5))
+
+nodes = list(range(1, len(loc_id))) 
+         
+plt.barh(nodes, duetime[1:] - readytime[1:], left=readytime[1:], height=0.5,label='Node time windows')
+
+colors=['black','red']
+names=['Results without windows','Results with windows']
+for r in range(len(routes)):
     for v in V:
-        con11[i,v]=model.addConstr((t[i,v]+s[i]+c[i,0])<= l[0]+M*(1-x[i,0,v]))
-      
-##---Solve---
+        plt.barh(routes[r][v][:,4], 90, left=routes[r][v][:,2], height=0.2, color=colors[r],alpha=0.5)
+        
+plt.barh(1, 0, left=100, height=0.2, color=colors[0],alpha=0.5,label=names[0])
+plt.barh(1, 0, left=100, height=0.2, color=colors[1],alpha=0.5,label=names[1])
 
-model.setParam('OutputFlag', True)#silencing gurobi output or not
-#model.Params.timeLimit =1800
-model.setParam('MIPGap',0); #find the optimal solution
-model.write("output.lp");   #print the model .lp format file
+plt.yticks(nodes, [f'Node {i}' for i in nodes])
+plt.ylim(len(loc_id) - 0.5, 0.5)            
+#plt.xlim(0, duetime[0])                      
+plt.xlabel('Time (min)')
+plt.grid(axis='x', alpha=0.3)
+plt.tight_layout()
+plt.legend()
+plt.savefig("Time_window_results_full", dpi=600)
+plt.show()
 
-model.optimize()
-#---Output---
-if model.status== GRB.Status.OPTIMAL:#If optimal solution is found
 
-    print('')
-    print('---Solutions---')
-    print('')
-    print('Total distance:', sum(x[i,j,v].x*c[i,j] for i in N for j in N if i != j for v in V),2),'km'
-    print('Total costs', sum(y[v].x*vehicle_costs[v]for v in V))
-    print('Check Validity')
+# #used vehicles
+# print('y values:', [y[v].x for v in V])
+# print('vehicles used:', sum(y[v].x > 0.5 for v in V))
 
-print('cost per vehicle:', vehicle_costs)
-print('y values:', [y[v].x for v in V])
-print('vehicles used:', sum(y[v].x > 0.5 for v in V))
-print()
-
-dist = sum(c[i,j]*x[i,j,v].x for i,j,v in arcs)
-cost = sum(vehicle_costs[v]*y[v].x for v in V)
-print('Total distance (km):', round(dist, 2))
-print('Total vehicle cost:', round(cost, 2))
+# #Total vehicle distance
+# dist = sum(c[i,j]*x[i,j,v].x for i,j,v in arcs)
+# print('Total distance (km):', round(dist, 2))
 
 if model.Status == GRB.INFEASIBLE:
     print("Model is infeasible! Computing IIS...")
@@ -323,4 +363,5 @@ if model.Status == GRB.INFEASIBLE:
     for v in model.getVars():
         if v.IISLB or v.IISUB:
             print(f"Variable: {v.VarName} (LB={v.LB}, UB={v.UB})")
+
 
