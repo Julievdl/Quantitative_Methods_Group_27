@@ -35,7 +35,7 @@ duetime=geo[:,4]       #Delivery due time per location
 servicetime=geo[:,5]   #Service time per location
 
 assert(readytime<=duetime).all(),"ready time is later than due time; check the columns"
-n_vehicles= 3       #Number of Vehicles
+n_vehicles= 10       #Number of Vehicles
 TIME_LIMIT = 300       # seconds per solve
 PLOT_MONTH = 'January'
 CASES = ['With time windows', 'Without time windows']
@@ -145,10 +145,10 @@ def run_model(e, l, alpha):
 
     ##con3 Linking visits and incoming arcs
     ##con3 If vehicle v visits node i, it must enter that node exactly once.
-    con11={}
+    con3={}
     for i in N_star:
         for v in V:
-            con11[i, v] = model.addConstr(quicksum(x[j, i, v] for j in N if j != i) == z[i, v],name=f"in_arc_{i}_{v}")
+            con3[i, v] = model.addConstr(quicksum(x[j, i, v] for j in N if j != i) == z[i, v],name=f"in_arc_{i}_{v}")
 
     print('customers:', N_star)
     print('visit constraints:', len(con1))
@@ -249,12 +249,12 @@ def run_model(e, l, alpha):
 
         routes = []
         for v in V:
-            rows = [[xcoord[0],ycoord[0],0,0,0,0,0]]
+            rows = [[xcoord[0], ycoord[0], 0, 0, 0, 0, 0]]          # start row, sorts first
             for i in N:
                 for j in N:
                     if X[i,j,v] == 1:
-                        rows.append([xcoord[j], ycoord[j], t[j, v].X,i,j,e[j],l[j]])
-            rows.append([xcoord[0], ycoord[0], 10000,0,0,0,0])
+                        time = 10000 if j == 0 else t[j, v].X        # return arc sorts last
+                        rows.append([xcoord[j], ycoord[j], time, i, j, e[j], l[j]])
             routes.append(np.array(rows))
         #print(routes)
 
@@ -321,7 +321,7 @@ print(droutes)
 print(droutes[0])
 print(droutes[0][0])
 #---Plot vehicle routes---
-for a in range(len(alphas)-1):
+for a in range(len(alphas)):
     for r in range(len(droutes[0])):
         plt.scatter(xcoord[1:],ycoord[1:],color='red')
         plt.scatter(xcoord[0],ycoord[0],color='black')
@@ -340,30 +340,30 @@ for a in range(len(alphas)-1):
 
 #---Plot delivery times---
 
-plt.figure(figsize=(9, 5))
+# plt.figure(figsize=(9, 5))
 
-nodes = list(range(1, len(loc_id))) 
+# nodes = list(range(1, len(loc_id))) 
          
-plt.barh(nodes, duetime[1:] - readytime[1:], left=readytime[1:], height=0.5,label='Node time windows')
+# plt.barh(nodes, duetime[1:] - readytime[1:], left=readytime[1:], height=0.5,label='Node time windows')
 
-colors=['black','red','green','yellow']
-names=['Results without windows','Results with windows']
-for a in range(len(alphas)-1):
-    for v in V:
-        plt.barh(droutes[a][1][v][:,4], 90, left=droutes[a][1][v][:,2], height=0.2, color=colors[a],alpha=0.5)
+# colors=['black','red','green','yellow']
+# names=['Results without windows','Results with windows']
+# for a in range(len(alphas)-1):
+#     for v in V:
+#         plt.barh(droutes[a][1][v][:,4], 90, left=droutes[a][1][v][:,2], height=0.2, color=colors[a],alpha=0.5)
         
-plt.barh(1, 0, left=100, height=0.2, color=colors[0],alpha=0.5,label=names[0])
-plt.barh(1, 0, left=100, height=0.2, color=colors[1],alpha=0.5,label=names[1])
+# plt.barh(1, 0, left=100, height=0.2, color=colors[0],alpha=0.5,label=names[0])
+# plt.barh(1, 0, left=100, height=0.2, color=colors[1],alpha=0.5,label=names[1])
 
-plt.yticks(nodes, [f'Node {i}' for i in nodes])
-plt.ylim(len(loc_id) - 0.5, 0.5)            
-plt.xlim(0, duetime[0])                      
-plt.xlabel('Time (min)')
-plt.grid(axis='x', alpha=0.3)
-plt.tight_layout()
-plt.legend()
-plt.savefig("Time_window_results_full", dpi=600)
-plt.show()
+# plt.yticks(nodes, [f'Node {i}' for i in nodes])
+# plt.ylim(len(loc_id) - 0.5, 0.5)            
+# plt.xlim(0, duetime[0])                      
+# plt.xlabel('Time (min)')
+# plt.grid(axis='x', alpha=0.3)
+# plt.tight_layout()
+# plt.legend()
+# plt.savefig("Time_window_results_full", dpi=600)
+# plt.show()
 
 
 # #used vehicles
